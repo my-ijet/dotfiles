@@ -86,6 +86,8 @@ layout {
         color "accent"
     }
     empty-workspace-above-first
+    wrap-workspaces false
+    wrap-columns true
 }
 
 gestures {
@@ -443,3 +445,5 @@ experiments {
     prevent-fullscreen-exit
     prevent-fullscreen-minimize
 }
+
+

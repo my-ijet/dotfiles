@@ -1,4 +1,5 @@
 [General]
+appsCategory=Графика
 dimStrength=0.5
 searchCalculator=false
 searchFiles=false
@@ -10,4 +11,4 @@ showHomeDate=true
 showSidebarFriends=false
 showTopBarPower=false
 showTopBarSettings=false
-tileSize=48
+tileSize=64

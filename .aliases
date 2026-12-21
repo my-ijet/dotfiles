@@ -22,6 +22,14 @@ alias df="df -h "                          # human-readable sizes
 alias free="free -m "                      # show sizes in MB
 alias more=less
 
+trash() {
+    if [[ $# -eq 0 ]]; then
+        echo "Using: trash <file1> [file2 ...]"
+        return 1
+    fi
+    kioclient move "$@" trash:/
+}
+
 alias ed="nvim "
 alias sued="sudoedit "
 # alias ed="emacsclient -t "
@@ -39,6 +47,11 @@ alias gcc-check="gcc -fsyntax-only $WFLAGS "
 alias gcc-asan="gcc -g -Og -O1 -fsanitize=address -fno-omit-frame-pointer "
 alias tcc="LANG=Compiler tcc "
 
+# alias tclsh="rlwrap -r -c tclsh "
+# alias sbcl="rlwrap -r -c sbcl "
+# alias sbcl-swank="sbcl --eval '(ql:quickload :swank)'  --eval '(swank:create-server :dont-close t)'"
+
+
 zc() {
   LANG=Compiler command zc "$@" $LDFLAGS
 }
@@ -46,9 +59,65 @@ zcr() {
   zc "$@" --release -s -flto
 }
 
-# alias tclsh="rlwrap -r -c tclsh "
-# alias sbcl="rlwrap -r -c sbcl "
-# alias sbcl-swank="sbcl --eval '(ql:quickload :swank)'  --eval '(swank:create-server :dont-close t)'"
+
+ollama-update() {
+  echo "🔄 Checking for updates for installed models..."
+  for model in $(ollama list | awk 'NR>1 {print $1}'); do
+    echo "▶ $model"
+    ollama pull "$model" ||echo "⚠️ Skipped (possibly a local build without a registry)"
+  done
+}
+
+ollama-cleanup(){
+  # Clean up leftover -partial files if a download was interrupted
+  local blobs_dir="/var/lib/ollama/models/blobs"
+  if [[ -d "$blobs_dir" ]] && sudo find "$blobs_dir" -maxdepth 1 -name "*-partial*" | grep -q .; then
+    echo "🧹 Cleaning up incomplete files..."
+    sudo systemctl stop ollama
+    sudo find "$blobs_dir" -maxdepth 1 -name "*-partial*" -delete
+    sudo systemctl start ollama
+  fi
+}
+
+split-album-flac() {
+    local cue_file="" flac_file="" f
+    for f in *.cue; do [[ -f "$f" ]] && cue_file="$f" && break; done
+    for f in *.flac; do [[ -f "$f" ]] && flac_file="$f" && break; done
+
+    if [[ -z "$cue_file" || -z "$flac_file" ]]; then
+        echo "Ошибка: в текущей папке не найдены .cue или .flac файлы."
+        return 1
+    fi
+
+    local work_cue="$cue_file"
+    local temp_cue=""
+
+    # Проверка кодировки CUE (если не UTF-8/ASCII, конвертируем из WINDOWS-1251)
+    if ! file -bi "$cue_file" | grep -qiE "utf-8|us-ascii"; then
+        echo "Обнаружена не-UTF кодировка, конвертирую из WINDOWS-1251..."
+        temp_cue="${cue_file%.cue}_utf8.cue"
+        iconv -f WINDOWS-1251 -t UTF-8 "$cue_file" -o "$temp_cue" || return 1
+        work_cue="$temp_cue"
+    fi
+
+    echo "Нарезка $flac_file по разметке $work_cue..."
+    if shnsplit -f "$work_cue" -t "%n - %t" -o flac "$flac_file"; then
+        # Перемещаем в корзину pregap, если он создался
+        [[ -f "00 - pregap.flac" ]] && trash "00 - pregap.flac"
+
+        echo "Запись тегов..."
+        cuetag.sh "$work_cue" [0-9][0-9]\ -\ *.flac
+
+        echo "Перемещение исходных файлов в корзину..."
+        trash "$flac_file" "$cue_file"
+        [[ -n "$temp_cue" && -f "$temp_cue" ]] && trash "$temp_cue"
+        echo "Готово!"
+    else
+        echo "Ошибка при нарезке. Исходные файлы не тронуты."
+        [[ -n "$temp_cue" && -f "$temp_cue" ]] && trash "$temp_cue"
+        return 1
+    fi
+}
 
 
 export MANPAGER="nvim +Man!"
@@ -59,9 +128,11 @@ export TIME_STYLE=long-iso
 
 export GDBHISTFILE="$HOME/.gdb_history"
 
+export PATH="$PATH:/opt/raddebugger/build"
+export PATH="$PATH:/opt/zenc-lang"
+export PATH="$PATH:/opt/fasm2"
 export PATH="$PATH:$HOME/.nimble/bin"
 export PATH="$PATH:$HOME/.cargo/bin"
-export PATH="$PATH:/opt/zenc-lang"
 
 export PATH="$HOME/.local/bin:$PATH"
 export C_INCLUDE_PATH="$HOME/.local/include:${C_INCLUDE_PATH:-}"

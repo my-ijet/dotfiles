@@ -447,3 +447,8 @@ experiments {
 }
 
 
+
+window-rule {
+    match app-id="^google-chrome$"
+    open-maximized true
+}

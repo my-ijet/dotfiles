@@ -36,7 +36,7 @@ alias sued="sudoedit "
 # alias ed="emacs -nw "
 alias emacs-doom="~/.config/emacs/bin/doom "
 
-WFLAGS="-Wall -Wextra -Wuninitialized -Wformat -Wformat-security -Wno-unused" # -Werror"
+WFLAGS="-Wall -Wextra -Wformat-security -Wno-unused" # -Werror"
 CFLAGS="-march=native -mtune=native -O3 -fno-plt"
 LDFLAGS="-fuse-ld=mold"
 alias clang="LANG=Compiler clang $CFLAGS $LDFLAGS "

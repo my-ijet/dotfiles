@@ -1,0 +1,84 @@
+#!/usr/bin/env python3
+import argparse
+import os
+import sys
+import time
+from http.cookiejar import MozillaCookieJar
+from pathlib import Path
+from yt_dlp.cookies import extract_cookies_from_browser
+
+YANDEX_PROFILE = Path.home() / ".config/yandex-browser"
+DEFAULT_OUTPUT = Path("/tmp/yt_cookies.txt")
+MAX_AGE_SECONDS = 600  # 10 минут
+
+TARGET_DOMAINS = (
+    "youtube.com",
+    "google.com",
+    "googlevideo.com",
+    "youtu.be",
+    "ytimg.com",
+    "ggpht.com",
+    "googleapis.com",
+    "googleusercontent.com",
+)
+
+
+def is_fresh(path: Path, max_age: int) -> bool:
+    if not path.is_file() or path.stat().st_size == 0:
+        return False
+    return (time.time() - path.stat().st_mtime) < max_age
+
+
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        description="Экспорт куки YouTube из Яндекс Браузера"
+    )
+    parser.add_argument(
+        "output",
+        nargs="?",
+        type=Path,
+        default=DEFAULT_OUTPUT,
+        help=f"Путь к файлу куки (по умолчанию: {DEFAULT_OUTPUT})",
+    )
+    parser.add_argument(
+        "-f",
+        "--force",
+        action="store_true",
+        help="Принудительно перезаписать куки, игнорируя время жизни файла",
+    )
+    return parser.parse_args()
+
+
+def main() -> None:
+    args = parse_args()
+    output_file: Path = args.output
+
+    if not args.force and is_fresh(output_file, MAX_AGE_SECONDS):
+        return
+
+    if not YANDEX_PROFILE.is_dir():
+        sys.exit(f"Ошибка: профиль Яндекс Браузера не найден: {YANDEX_PROFILE}")
+
+    try:
+        jar = extract_cookies_from_browser(
+            "chromium", profile=str(YANDEX_PROFILE), keyring="kwallet6"
+        )
+    except Exception:
+        jar = extract_cookies_from_browser("chromium", profile=str(YANDEX_PROFILE))
+
+    out_jar = MozillaCookieJar(str(output_file))
+    count = 0
+
+    for cookie in jar:
+        domain = cookie.domain.lstrip(".")
+        if any(domain == d or domain.endswith("." + d) for d in TARGET_DOMAINS):
+            out_jar.set_cookie(cookie)
+            count += 1
+
+    out_jar.save(ignore_discard=True, ignore_expires=True)
+    os.chmod(output_file, 0o600)
+    print(f"Куки обновлены ({count} шт.) -> {output_file}")
+
+
+if __name__ == "__main__":
+    main()
